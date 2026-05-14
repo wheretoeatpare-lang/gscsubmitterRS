@@ -1,5 +1,4 @@
 import os
-import json
 import requests
 import xml.etree.ElementTree as ET
 from google.oauth2.credentials import Credentials
@@ -9,7 +8,7 @@ from google.auth.transport.requests import Request
 CLIENT_ID     = os.environ["GOOGLE_CLIENT_ID"]
 CLIENT_SECRET = os.environ["GOOGLE_CLIENT_SECRET"]
 REFRESH_TOKEN = os.environ["GOOGLE_REFRESH_TOKEN"]
-SITE_URL      = os.environ.get("SITE_URL", "https://ranksorcery.com")
+SITE_URL      = os.environ.get("SITE_URL", "https://ranksorcery.com/")
 SITEMAP_URL   = os.environ.get("SITEMAP_URL", "https://ranksorcery.com/sitemap.xml")
 
 # ── Build OAuth credentials ───────────────────────────────────────────────────
@@ -26,6 +25,22 @@ creds = Credentials(
 creds.refresh(Request())
 print("✅ Authenticated successfully!")
 
+headers = {
+    "Authorization": f"Bearer {creds.token}",
+    "Content-Type": "application/json"
+}
+
+# ── Submit sitemap to Google Search Console ───────────────────────────────────
+print(f"\n🗺️  Submitting sitemap to Search Console...")
+sitemap_path = SITEMAP_URL.replace(SITE_URL, "")  # extract relative path
+sitemap_submit_url = f"https://www.googleapis.com/webmasters/v3/sites/{requests.utils.quote(SITE_URL, safe='')}/sitemaps/{requests.utils.quote(SITEMAP_URL, safe='')}"
+sitemap_resp = requests.put(sitemap_submit_url, headers=headers, timeout=10)
+
+if sitemap_resp.status_code in (200, 204):
+    print(f"  ✅ Sitemap submitted successfully: {SITEMAP_URL}")
+else:
+    print(f"  ⚠️  Sitemap submission returned: {sitemap_resp.status_code}: {sitemap_resp.text[:120]}")
+
 # ── Fetch URLs from sitemap ───────────────────────────────────────────────────
 print(f"\n📡 Fetching sitemap: {SITEMAP_URL}")
 resp = requests.get(SITEMAP_URL, timeout=10)
@@ -41,12 +56,8 @@ if not urls:
 
 print(f"🔗 Found {len(urls)} URLs in sitemap\n")
 
-# ── Submit each URL via URL Inspection API ────────────────────────────────────
+# ── Inspect each URL via URL Inspection API ───────────────────────────────────
 api_url = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
-headers = {
-    "Authorization": f"Bearer {creds.token}",
-    "Content-Type": "application/json"
-}
 
 success = 0
 failed  = 0
